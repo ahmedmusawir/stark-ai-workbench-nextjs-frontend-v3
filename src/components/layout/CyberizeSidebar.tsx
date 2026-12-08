@@ -48,6 +48,8 @@ export const CyberizeSidebar = () => {
         </p>
       </Link>
 
+      <Link href="/chat" className="mx-3 mb-3 px-3 py-3 rounded-md text-sm font-medium bg-zinc-200 dark:bg-zinc-700">Projects · Web Factory</Link>
+
       {isAdminPlus && (
         <div className="px-3 pb-2">
           <Link

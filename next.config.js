@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Keep local development from rewriting historical repository instructions.
+  agentRules: false,
   images: {
     remotePatterns: [
       {

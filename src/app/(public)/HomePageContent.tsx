@@ -33,6 +33,8 @@ const getTilesForRole = (role: AppRole | null): TileSpec[] => {
   if (!role) return [];
   const tiles: TileSpec[] = [];
 
+  tiles.push({ href: "/chat", Icon: LayoutDashboard, title: "Projects", description: "Open your Web Factory workspace." });
+
   // All authenticated roles — Chat is the primary surface
   tiles.push({
     href: "/chat",

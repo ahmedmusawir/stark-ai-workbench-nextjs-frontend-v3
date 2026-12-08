@@ -21,11 +21,11 @@ const Sidebar = () => {
         <CommandGroup heading="Suggestions">
           <CommandItem>
             <LayoutDashboard className="mr-2 h-4 w-4" />
-            <Link href="/members-portal">Dashboard</Link>
+            <Link href="/chat">Projects</Link>
           </CommandItem>
           <CommandItem>
-            <MessageSquare className="mr-2 h-4 w-4" />
-            <Link href="/chat">Chat</Link>
+            <LayoutDashboard className="mr-2 h-4 w-4" />
+            <Link href="/members-portal">Dashboard</Link>
           </CommandItem>
         </CommandGroup>
         <CommandSeparator />

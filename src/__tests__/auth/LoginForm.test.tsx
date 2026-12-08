@@ -15,10 +15,10 @@ import "@testing-library/jest-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const mockPush = jest.fn();
+const mockReplace = jest.fn();
 const mockRefresh = jest.fn();
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
+  useRouter: () => ({ replace: mockReplace, refresh: mockRefresh }),
 }));
 
 const mockLogin = jest.fn();
@@ -32,7 +32,7 @@ import LoginForm from "@/components/auth/LoginForm";
 describe("LoginForm (cyberize)", () => {
   beforeEach(() => {
     mockLogin.mockReset();
-    mockPush.mockReset();
+    mockReplace.mockReset();
     mockRefresh.mockReset();
   });
 
@@ -72,7 +72,7 @@ describe("LoginForm (cyberize)", () => {
     expect(passwordInput).toHaveAttribute("type", "password");
   });
 
-  it("submits credentials, discards the kit's role-based redirect, and pushes /chat on success", async () => {
+  it("submits credentials, discards the kit's role-based redirect, and replaces the route with /chat on success", async () => {
     mockLogin.mockResolvedValueOnce("/admin-portal");
     const user = userEvent.setup();
     render(<LoginForm />);
@@ -83,9 +83,9 @@ describe("LoginForm (cyberize)", () => {
 
     await waitFor(() => {
       expect(mockLogin).toHaveBeenCalledWith("test@example.com", "secret");
-      expect(mockPush).toHaveBeenCalledWith("/chat");
+      expect(mockReplace).toHaveBeenCalledWith("/chat");
     });
-    expect(mockPush).not.toHaveBeenCalledWith("/admin-portal");
+    expect(mockReplace).not.toHaveBeenCalledWith("/admin-portal");
   });
 
   it("shows an inline error message on auth failure and does not redirect", async () => {
@@ -101,6 +101,6 @@ describe("LoginForm (cyberize)", () => {
       const alert = screen.getByRole("alert");
       expect(alert).toHaveTextContent(/invalid credentials/i);
     });
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });

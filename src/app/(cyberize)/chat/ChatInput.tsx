@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowUp, X } from "lucide-react";
 
 import { useChatStore } from "@/store/chatStore";
+
+import { useAutoGrowTextarea } from '@/components/chat/useAutoGrowTextarea';
 
 import AttachmentMenu from "./AttachmentMenu";
 
@@ -31,13 +33,7 @@ export const ChatInput = ({
   const isLoading = useChatStore((s) => s.isLoading);
   const selectedAgent = useChatStore((s) => s.selectedAgent);
 
-  // Auto-grow textarea — clamp to ~12 rows
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT_PX)}px`;
-  }, [value]);
+  useAutoGrowTextarea(textareaRef, value, MAX_TEXTAREA_HEIGHT_PX);
 
   const submit = () => {
     const trimmed = value.trim();

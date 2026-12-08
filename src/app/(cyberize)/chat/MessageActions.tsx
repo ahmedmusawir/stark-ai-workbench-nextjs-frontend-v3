@@ -1,189 +1,59 @@
-"use client";
+'use client';
 
-/**
- * MessageActions — Action button bar under each message.
- *
- * Variants:
- *   - assistant: Copy / Read Aloud / 👍 / 👎 / Regenerate (Regenerate only if isLast)
- *   - user:      Copy / Edit
- *
- * All actions are functional today:
- *   - Copy:       navigator.clipboard.writeText + 2s "Copied!" flash
- *   - Read Aloud: window.speechSynthesis (browser-native, no dep)
- *   - 👍 / 👎:    console.info logger today; clean callback hook for future feedback endpoint
- *   - Regenerate: callback to parent (ChatPageContent re-runs sendMessage)
- *   - Edit:       callback to parent (ChatPageContent opens input with prefill + truncates on submit)
- *
- * Mobile-first (Lesson 6): visible buttons are h-9 with generous spacing; comfortable touch.
- */
-
-import { useEffect, useRef, useState } from "react";
-import {
-  Check,
-  Copy,
-  Pencil,
-  RotateCw,
-  ThumbsDown,
-  ThumbsUp,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
-
-import {
-  isSpeechSupported,
-  prepareSpeechText,
-  speak,
-  stopSpeaking,
-} from "@/utils/speech";
-
+// Shared by legacy chat and the project workspace. Transport and ownership stay
+// in the caller; this component only copies, reads or invokes scoped callbacks.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, Copy, Pencil, RotateCw, ThumbsDown, ThumbsUp, Volume2, VolumeX } from 'lucide-react';
+import { isSpeechSupported, prepareSpeechText, speak, stopSpeaking } from '@/utils/speech';
 interface MessageActionsProps {
-  role: "user" | "assistant";
-  content: string;
-  isLast?: boolean;
-  onEdit?: () => void;
-  onRegenerate?: () => void;
-  onFeedback?: (direction: "up" | "down") => void;
+  role: 'user' | 'assistant'; content: string; isLast?: boolean;
+  onEdit?: () => void; onRegenerate?: () => void; onFeedback?: (direction: 'up' | 'down') => void;
+  variant?: 'legacy' | 'workbench'; disabled?: boolean; editLabel?: string;
 }
-
-export default function MessageActions({
-  role,
-  content,
-  isLast,
-  onEdit,
-  onRegenerate,
-  onFeedback,
-}: MessageActionsProps) {
-  const isAssistant = role === "assistant";
-
-  return (
-    <div
-      className={
-        "flex items-center gap-0.5 text-zinc-500 dark:text-zinc-400 " +
-        (isAssistant ? "" : "justify-end")
-      }
-    >
-      <CopyButton content={content} />
-      {isAssistant && <ReadAloudButton content={content} />}
-      {isAssistant && (
-        <FeedbackButton
-          direction="up"
-          onClick={() => onFeedback?.("up")}
-        />
-      )}
-      {isAssistant && (
-        <FeedbackButton
-          direction="down"
-          onClick={() => onFeedback?.("down")}
-        />
-      )}
-      {isAssistant && isLast && onRegenerate && (
-        <ActionButton
-          label="Regenerate response"
-          onClick={onRegenerate}
-        >
-          <RotateCw size={15} />
-        </ActionButton>
-      )}
-      {!isAssistant && onEdit && (
-        <ActionButton label="Edit message" onClick={onEdit}>
-          <Pencil size={15} />
-        </ActionButton>
-      )}
-    </div>
-  );
+export default function MessageActions({ role, content, isLast, onEdit, onRegenerate, onFeedback, variant = 'legacy', disabled, editLabel = 'Edit message' }: MessageActionsProps) {
+  const assistant = role === 'assistant'; const workspace = variant === 'workbench';
+  return <div className={workspace ? 'wb-message-actions' : `flex items-center gap-0.5 text-zinc-500 dark:text-zinc-400 ${assistant ? '' : 'justify-end'}`}>
+    <CopyMessageButton content={content} label={workspace ? assistant ? 'Copy response' : 'Copy message' : 'Copy'} showLabel={workspace} />
+    {assistant && <ReadAloudButton content={content} showLabel={workspace} />}
+    {assistant && !workspace && <><FeedbackButton direction="up" onClick={() => onFeedback?.('up')} /><FeedbackButton direction="down" onClick={() => onFeedback?.('down')} /></>}
+    {assistant && isLast && onRegenerate && <ActionButton label="Regenerate response" onClick={onRegenerate} disabled={disabled} showLabel={workspace}><RotateCw size={15} /></ActionButton>}
+    {!assistant && onEdit && <ActionButton label={editLabel} onClick={onEdit} disabled={disabled} showLabel={workspace}><Pencil size={15} /></ActionButton>}
+  </div>;
 }
-
-interface ActionButtonProps {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children: React.ReactNode;
+function ActionButton({ label, onClick, disabled, children, showLabel }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode; showLabel?: boolean }) {
+  return <button type="button" onClick={onClick} disabled={disabled} aria-label={label} title={label} className={`chat-action ${showLabel ? 'wb-text-action' : 'h-9 w-9 flex items-center justify-center rounded-md hover:text-zinc-900 hover:bg-zinc-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-600/60 transition-colors disabled:opacity-40 disabled:cursor-not-allowed'}`}>{children}{showLabel && <span>{label}</span>}</button>;
 }
-
-function ActionButton({
-  label,
-  onClick,
-  disabled,
-  children,
-}: ActionButtonProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-      className="h-9 w-9 flex items-center justify-center rounded-md hover:text-zinc-900 hover:bg-zinc-100 dark:hover:text-zinc-100 dark:hover:bg-zinc-600/60 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-    >
-      {children}
-    </button>
-  );
+export function CopyMessageButton({ content, label = 'Copy', showLabel = false }: { content: string; label?: string; showLabel?: boolean }) {
+  const [result, setResult] = useState(''); const mounted = useRef(false); const generation = useRef(0);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; ++generation.current; }; }, []);
+  useEffect(() => { ++generation.current; setResult(''); }, [content]);
+  useEffect(() => { if (result !== 'Copied') return; const timer = setTimeout(() => setResult(''), 2000); return () => clearTimeout(timer); }, [result]);
+  async function copy() {
+    const request = ++generation.current;
+    try { await navigator.clipboard.writeText(content); if (mounted.current && request === generation.current) setResult('Copied'); }
+    catch { if (mounted.current && request === generation.current) setResult('Copy unavailable. Select the text below to copy manually.'); }
+  }
+  return <div className="chat-copy-action"><ActionButton label={result === 'Copied' ? 'Copied' : label} onClick={() => void copy()} showLabel={showLabel}>{result === 'Copied' ? <Check size={15} /> : <Copy size={15} />}</ActionButton>
+    {result && <span role="status" className="chat-action-status">{result}</span>}
+    {result.startsWith('Copy unavailable') && <textarea aria-label={`${label} selectable text`} readOnly value={content} rows={4} onFocus={e => e.target.select()} />}
+  </div>;
 }
-
-function CopyButton({ content }: { content: string }) {
-  const [copied, setCopied] = useState(false);
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(content);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // clipboard may be unavailable in some contexts (HTTP, restricted browsers)
-      // fail silently — user can copy manually
-    }
-  };
-  return (
-    <ActionButton
-      label={copied ? "Copied" : "Copy"}
-      onClick={handleCopy}
-    >
-      {copied ? <Check size={15} /> : <Copy size={15} />}
-    </ActionButton>
-  );
-}
-
-function ReadAloudButton({ content }: { content: string }) {
-  const [speaking, setSpeaking] = useState(false);
-  // Ref mirrors `speaking` so the unmount cleanup sees the live value, and
-  // the utility's owner-callback can never leave this icon stale.
-  const speakingRef = useRef(false);
+function ReadAloudButton({ content, showLabel }: { content: string; showLabel?: boolean }) {
+  const [speaking, setSpeaking] = useState(false); const [notice, setNotice] = useState(''); const owner = useRef(false); const mounted = useRef(false);
   const supported = isSpeechSupported();
-
-  const handleStateChange = (isSpeaking: boolean) => {
-    speakingRef.current = isSpeaking;
-    setSpeaking(isSpeaking);
-  };
-
-  // FEAT-001: cancel our own speech if this message unmounts mid-read
-  // (navigation, thread truncation).
-  useEffect(() => {
-    return () => {
-      if (speakingRef.current) stopSpeaking();
-    };
-  }, []);
-
-  const handleClick = () => {
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; if (owner.current) stopSpeaking(); }; }, []);
+  useEffect(() => { if (owner.current) stopSpeaking(); setNotice(''); }, [content]);
+  function read() {
     if (!supported) return;
-    if (speaking) {
-      stopSpeaking(); // notifies us via the owner callback
-      return;
-    }
-    // Cleaned prose only: markdown stripped, code blocks announced as
-    // skipped, URLs collapsed to domains (FEAT-001 plan rulings).
-    speak(prepareSpeechText(content), handleStateChange);
-  };
-
-  return (
-    <ActionButton
-      label={speaking ? "Stop reading" : "Read aloud"}
-      onClick={handleClick}
-      disabled={!supported}
-    >
-      {speaking ? <VolumeX size={15} /> : <Volume2 size={15} />}
-    </ActionButton>
-  );
+    if (owner.current) { stopSpeaking(); setNotice('Reading stopped.'); return; }
+    try {
+      speak(prepareSpeechText(content), value => { owner.current = value; if (mounted.current) { setSpeaking(value); setNotice(value ? 'Reading aloud.' : 'Reading ended.'); } }, () => { if (mounted.current) setNotice('Read aloud failed. Check your browser’s speech support.'); });
+    } catch { owner.current = false; setSpeaking(false); setNotice('Read aloud could not start in this browser.'); }
+  }
+  return <div className="chat-speech-action"><ActionButton label={speaking ? 'Stop reading' : 'Read aloud'} onClick={read} disabled={!supported} showLabel={showLabel}>{speaking ? <VolumeX size={15} /> : <Volume2 size={15} />}</ActionButton>
+    {(!supported || notice) && <span role="status" className="chat-action-status">{!supported ? 'Read aloud is unavailable in this browser.' : notice}</span>}
+  </div>;
 }
-
 function FeedbackButton({
   direction,
   onClick,

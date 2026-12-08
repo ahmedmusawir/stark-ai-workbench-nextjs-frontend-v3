@@ -13,7 +13,7 @@
 
 /** SSR/support guard — server and unsupported browsers no-op everywhere. */
 export function isSpeechSupported(): boolean {
-  return typeof window !== "undefined" && "speechSynthesis" in window;
+  return typeof window !== "undefined" && !!window.speechSynthesis && typeof window.SpeechSynthesisUtterance === "function";
 }
 
 /**
@@ -29,6 +29,9 @@ export function prepareSpeechText(markdown: string): string {
   // trailing fences (mid-stream truncation) are skipped too.
   text = text.replace(/```[\s\S]*?```/g, " Code block skipped. ");
   text = text.replace(/```[\s\S]*$/, " Code block skipped. ");
+
+  text = text.replace(/~~~[\s\S]*?~~~/g, " Code block skipped. ");
+  text = text.replace(/~~~[\s\S]*$/, " Code block skipped. ");
 
   // Images → alt text; links → "label (domain)"; bare URLs → domain.
   text = text.replace(/!\[([^\]]*)\]\(([^)]*)\)/g, "$1");
@@ -81,20 +84,30 @@ let currentListener: SpeakingListener | null = null;
  * with `false`). The caller's listener receives `true` on start and `false`
  * when speech ends, errors, or is canceled by anyone.
  */
-export function speak(text: string, onStateChange: SpeakingListener): void {
+export function speak(text: string, onStateChange: SpeakingListener, onError?: () => void): void {
   if (!isSpeechSupported()) return;
   stopSpeaking();
 
   const utterance = new window.SpeechSynthesisUtterance(text);
   currentListener = onStateChange;
   const finish = () => {
-    if (currentListener === onStateChange) currentListener = null;
+    if (currentListener !== onStateChange) return;
+    currentListener = null;
     onStateChange(false);
   };
   utterance.onend = finish;
-  utterance.onerror = finish;
-  window.speechSynthesis.speak(utterance);
-  onStateChange(true);
+  utterance.onerror = () => { if (currentListener !== onStateChange) return; finish(); onError?.(); };
+  try {
+    window.speechSynthesis.speak(utterance);
+  } catch (error) {
+    utterance.onend = null;
+    utterance.onerror = null;
+    // A reentrant engine callback may already have installed another owner.
+    // Only release our own listener; never cancel another owner's playback.
+    finish();
+    throw error;
+  }
+  if (currentListener === onStateChange) onStateChange(true);
 }
 
 /** Cancel any in-flight speech and notify its owner. Safe to call anytime. */

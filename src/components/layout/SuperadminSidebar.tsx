@@ -17,6 +17,12 @@ const SuperadminSidebar = () => {
       <CommandInput placeholder="Type a command or search..." />
       <CommandList className="px-8">
         <CommandEmpty>No results found.</CommandEmpty>
+        <CommandGroup heading="Workspace">
+          <CommandItem>
+            <LayoutDashboard className="mr-2 h-4 w-4" />
+            <Link href="/chat">Projects</Link>
+          </CommandItem>
+        </CommandGroup>
         <CommandGroup heading="User Management">
           <CommandItem>
             <LayoutDashboard className="mr-2 h-4 w-4" />

@@ -39,11 +39,8 @@ export const useAuthStore = create<AuthState>()(
           isAuthenticated: true,
         });
 
-        // Return the redirect path so the calling component can handle navigation
-        if (role === "superadmin") return "/superadmin-portal";
-        if (role === "admin") return "/admin-portal";
-        if (role === "member") return "/members-portal";
-        return "/";
+        // All authenticated roles enter the same V3 library; server role gates remain authoritative.
+        return "/chat";
       },
       logout: async () => {
         const response = await fetch("/api/auth/logout", { method: "POST" });

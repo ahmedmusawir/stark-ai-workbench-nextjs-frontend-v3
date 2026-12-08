@@ -101,6 +101,9 @@ export type SendOutcome = 'completed' | 'input_required' | 'timed_out' | 'failed
 /** sendMessage's result: the wire response plus the outcome the service determined. */
 export interface SendResult extends RunAgentResponse {
   outcome: SendOutcome;
+  // Additive client classification: legacy outcomes/sentinels remain unchanged.
+  // Set when no usable route result was received; execution is unconfirmed.
+  responseUncertain?: true;
 }
 
 /**
@@ -174,12 +177,16 @@ export const chatService = {
               outcome: 'timed_out',
             };
           }
-          throw new Error(detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`);
+          return {
+            response: `${UNREACHABLE_PREFIX} Details: ${new Error(detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`)}`,
+            session_id: input.session_id ?? '', outcome: 'failed',
+            ...(detail ? {} : { responseUncertain: true as const }),
+          };
         }
         const data = (await res.json()) as Partial<RunAgentResponse>;
         const session_id = data.session_id ?? input.session_id ?? '';
         if (typeof data.response !== 'string') {
-          return { response: NO_CONTENT_TEXT, session_id, outcome: 'failed' };
+          return { response: NO_CONTENT_TEXT, session_id, outcome: 'failed', responseUncertain: true };
         }
         const classified = classifyAgentReply(data.response);
         // The connector reports the agent's own turn state; a clarification
@@ -198,6 +205,7 @@ export const chatService = {
             : `${UNREACHABLE_PREFIX} Details: ${e}`,
           session_id: input.session_id ?? '',
           outcome: isTimeout ? 'timed_out' : 'failed',
+          ...(!isTimeout ? { responseUncertain: true as const } : {}),
         };
       }
     }

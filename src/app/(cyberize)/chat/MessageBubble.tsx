@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { isValidElement, type ReactElement } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -9,11 +9,11 @@ import {
   oneLight,
 } from "react-syntax-highlighter/dist/cjs/styles/prism";
 import { useTheme } from "next-themes";
-import { Check, Copy } from "lucide-react";
+import { safeWebUrl } from "@/types/workbench";
 
 import type { AgentName, Message } from "@/types";
 
-import MessageActions from "./MessageActions";
+import MessageActions, { CopyMessageButton } from "./MessageActions";
 
 interface MessageBubbleProps {
   message: Message;
@@ -66,46 +66,26 @@ export const MessageBubble = ({
 
 /* ───────────────────────────── Assistant Markdown ───────────────────────────── */
 
-const AssistantMarkdown = ({ content }: { content: string }) => {
+export const AssistantMarkdown = ({ content, variant = "legacy" }: { content: string; variant?: "legacy" | "workbench" }) => {
   const { resolvedTheme } = useTheme();
-  const codeTheme = resolvedTheme === "dark" ? oneDark : oneLight;
+  const workspace = variant === "workbench";
+  const codeTheme = !workspace && resolvedTheme === "dark" ? oneDark : oneLight;
 
   const components: Components = {
-    code: ({ className, children, ...props }) => {
-      const match = /language-(\w+)/.exec(className || "");
-      if (match) {
-        const codeText = String(children).replace(/\n$/, "");
-        return (
-          <div className="relative my-2 group">
-            <CopyCodeButton text={codeText} />
-            <SyntaxHighlighter
-              // react-syntax-highlighter's style prop has loose typing; the
-              // imported theme objects don't satisfy its strict shape.
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              style={codeTheme as any}
-              language={match[1]}
-              PreTag="div"
-              customStyle={{
-                borderRadius: "0.5rem",
-                fontSize: "0.85rem",
-                margin: 0,
-                padding: "1rem",
-              }}
-            >
-              {codeText}
-            </SyntaxHighlighter>
-          </div>
-        );
-      }
-      return (
-        <code
-          className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-600 text-zinc-800 dark:text-zinc-200 text-[0.85em] font-mono"
-          {...props}
-        >
-          {children}
-        </code>
-      );
+    pre: ({ children }) => {
+      const child = isValidElement(children) ? children as ReactElement<{ className?: string; children?: React.ReactNode }> : null;
+      const language = /language-([^\s]+)/.exec(child?.props.className ?? '')?.[1] ?? 'text';
+      // ReactMarkdown appends one rendering newline to the parsed code value.
+      // Remove only that newline; keep source indentation, trailing spaces and blank lines.
+      const codeText = String(child?.props.children ?? '').replace(/\n$/, '');
+      const languageLabel = workspace && language === 'text' ? 'Plain text' : language;
+      return <div className="chat-code-block my-2 rounded border border-zinc-200 dark:border-zinc-600" style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden" }}><div className="chat-code-header flex items-center justify-between gap-3 px-3 py-1 text-xs"><span>{languageLabel}</span><CopyMessageButton content={codeText} label="Copy code" showLabel /></div>
+        <div className="chat-code-scroll" style={{ overflowX: "auto", maxWidth: "100%" }} tabIndex={0} role="region" aria-label={`${languageLabel} code`}>
+          <SyntaxHighlighter useInlineStyles={!workspace} style={codeTheme} language={language} PreTag="div" wrapLongLines={false} customStyle={{ margin: 0, padding: '1rem', fontSize: '0.85rem', borderRadius: 0, overflow: 'visible', minWidth: 'max-content', background: 'transparent' }}>{codeText}</SyntaxHighlighter>
+        </div>
+      </div>;
     },
+    code: ({ children, className }) => <code className={workspace ? className : 'px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-600 text-zinc-800 dark:text-zinc-200 text-[0.85em] font-mono'}>{children}</code>,
     table: ({ children }) => (
       <div className="overflow-x-auto my-3">
         <table className="w-full border-collapse text-sm">{children}</table>
@@ -159,38 +139,15 @@ const AssistantMarkdown = ({ content }: { content: string }) => {
     ),
   };
 
-  return (
-    <div className="text-sm space-y-2">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {content}
-      </ReactMarkdown>
-    </div>
-  );
+  // Both experiences share the parser, highlighter and copy behavior. Only the
+  // project workspace opts into its scoped light typography and safe references.
+  const rendered: Components = workspace ? {
+    pre: components.pre, code: components.code,
+    table: ({ children }) => <div className="wb-table-scroll"><table>{children}</table></div>,
+    a: ({ href, children }) => href && safeWebUrl(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>,
+    img: ({ alt }) => <span>[Image reference: {alt || 'image'} — not loaded]</span>,
+  } : components;
+  return <div className={workspace ? 'wb-markdown' : 'text-sm space-y-2'}>
+    <ReactMarkdown remarkPlugins={[remarkGfm]} components={rendered} {...(workspace ? { urlTransform: (url: string) => safeWebUrl(url) ? url : '' } : {})}>{content}</ReactMarkdown>
+  </div>;
 };
-
-/* ─────────────────────────── Copy code button (inline) ─────────────────────────── */
-
-function CopyCodeButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // clipboard unavailable — silent fail
-    }
-  };
-  return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      aria-label={copied ? "Copied" : "Copy code"}
-      title={copied ? "Copied" : "Copy code"}
-      className="absolute top-2 right-2 z-10 h-7 px-2 flex items-center gap-1 rounded text-xs font-medium bg-white/80 dark:bg-zinc-800/80 text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-zinc-100 backdrop-blur-sm border border-zinc-200/60 dark:border-zinc-600/60 transition-colors"
-    >
-      {copied ? <Check size={13} /> : <Copy size={13} />}
-      <span>{copied ? "Copied" : "Copy"}</span>
-    </button>
-  );
-}

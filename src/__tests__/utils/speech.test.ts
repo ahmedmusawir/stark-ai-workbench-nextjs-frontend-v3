@@ -97,6 +97,29 @@ describe("speech engine (V1 single-owner)", () => {
     cancelMock.mockClear();
   });
 
+  it("F5 releases ownership and handlers when the engine throws", () => {
+    const listener = jest.fn();
+    speakMock.mockImplementationOnce(() => { throw new Error('Engine refused'); });
+    expect(() => speak('hello', listener)).toThrow('Engine refused');
+    const utterance = speakMock.mock.calls[0][0];
+    expect(utterance.onend).toBeNull(); expect(utterance.onerror).toBeNull();
+    listener.mockClear(); stopSpeaking(); expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("F5 a reentrant replacement owner survives the original engine throw", () => {
+    const first = jest.fn(), second = jest.fn();
+    speakMock.mockImplementationOnce(() => {
+      speak('replacement', second);
+      throw new Error('Original failed');
+    });
+    expect(() => speak('original', first)).toThrow('Original failed');
+    const cancels = cancelMock.mock.calls.length;
+    expect(second).toHaveBeenLastCalledWith(true);
+    expect(cancelMock).toHaveBeenCalledTimes(cancels);
+    speakMock.mock.calls[1][0].onend();
+    expect(second).toHaveBeenLastCalledWith(false);
+  });
+
   it("reports supported in jsdom with the mock installed", () => {
     expect(isSpeechSupported()).toBe(true);
   });
@@ -142,4 +165,9 @@ describe("speech engine (V1 single-owner)", () => {
     expect(() => speak("hello", jest.fn())).not.toThrow();
     expect(() => stopSpeaking()).not.toThrow();
   });
+});
+
+
+it('skips tilde-fenced code before preparing speech', () => {
+  expect(prepareSpeechText('Intro\n~~~js\nconst hidden = 1;\n~~~\nDone.')).toBe('Intro Code block skipped. Done.');
 });

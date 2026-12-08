@@ -31,9 +31,9 @@ const LoginForm = () => {
 
     if (!result) return;
 
-    // Discard the kit's role-based redirect; every cyberize user lands on /chat.
+    // The canonical post-login destination is the V3 project library.
     router.refresh();
-    router.push("/chat");
+    router.replace("/chat");
   };
 
   return (

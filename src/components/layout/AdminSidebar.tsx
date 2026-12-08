@@ -21,6 +21,10 @@ const AdminSidebar = () => {
         <CommandGroup heading="Suggestions">
           <CommandItem>
             <LayoutDashboard className="mr-2 h-4 w-4" />
+            <Link href="/chat">Projects</Link>
+          </CommandItem>
+          <CommandItem>
+            <LayoutDashboard className="mr-2 h-4 w-4" />
             <Link href="/admin-portal">Dashboard</Link>
           </CommandItem>
           <CommandItem>
